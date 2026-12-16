@@ -1,0 +1,119 @@
+---
+# Wdrozenie GameNight na wybrane srodowisko z automatycznym rollbackiem.
+#
+# Uzycie (z katalogu repozytorium):
+#   ansible-playbook -i ansible/inventory.ini ansible/deploy.yml \
+#     -e target_env=dev -e image=localhost:5050/gamenight:1.0.0-1 -e app_version=1.0.0-1
+#
+# Kroki:
+#   1. zapamietuje obraz, ktory teraz dziala na srodowisku (wersja do rollbacku),
+#   2. wdraza nowy obraz przez docker compose,
+#   3. sprawdza /health (aplikacja + baza),
+#   4. jesli health check nie przejdzie: wdraza z powrotem poprzedni obraz i konczy sie bledem.
+- name: Wdrozenie GameNight
+  hosts: docker_hosts
+  gather_facts: false
+
+  vars:
+    target_env: dev
+    simulate_failure: false
+    project_name: "gamenight-{{ target_env }}"
+    app_container: "{{ project_name }}-app-1"
+    health_url: "http://gamenight-{{ target_env }}:5000/health"
+
+  pre_tasks:
+    - name: Sprawdz parametry
+      ansible.builtin.assert:
+        that:
+          - target_env in environments
+          - image is defined and image | length > 0
+        fail_msg: "Podaj target_env (dev/staging/prod) i image"
+
+    - name: Upewnij sie, ze istnieje siec gamenight-ci
+      community.docker.docker_network:
+        name: gamenight-ci
+
+  tasks:
+    - name: Odczytaj obecnie wdrozony obraz
+      community.docker.docker_container_info:
+        name: "{{ app_container }}"
+      register: current
+
+    - name: Zapamietaj wersje do rollbacku
+      ansible.builtin.set_fact:
+        previous_image: "{{ current.container.Config.Image if current.exists else '' }}"
+        previous_version: >-
+          {{ (current.container.Config.Env | select('match', '^APP_VERSION=') | first | default('APP_VERSION=brak'))
+             .split('=', 1)[1] if current.exists else 'brak' }}
+
+    - name: Pokaz plan wdrozenia
+      ansible.builtin.debug:
+        msg: "{{ target_env }}: {{ previous_image or 'brak' }} -> {{ image }}"
+
+    - name: Wdrozenie z kontrola zdrowia
+      block:
+        - name: Uruchom nowa wersje
+          community.docker.docker_compose_v2:
+            project_src: "{{ compose_file | dirname }}"
+            files:
+              - "{{ compose_file | basename }}"
+            project_name: "{{ project_name }}"
+            state: present
+            pull: missing
+            wait: false
+          environment:
+            APP_IMAGE: "{{ image }}"
+            APP_VERSION: "{{ app_version | default(image.split(':') | last) }}"
+            APP_ENV: "{{ target_env }}"
+            APP_PORT: "{{ environments[target_env].port }}"
+            SIMULATE_FAILURE: "{{ simulate_failure | bool | lower }}"
+
+        - name: Health check nowej wersji
+          ansible.builtin.uri:
+            url: "{{ health_url }}"
+            status_code: 200
+          register: health
+          until: health.status == 200
+          retries: "{{ health_retries }}"
+          delay: "{{ health_delay }}"
+
+        - name: Wdrozenie udane
+          ansible.builtin.debug:
+            msg: "{{ target_env }} dziala: {{ health.json }}"
+
+      rescue:
+        - name: Health check nie przeszedl - rozpoczynam rollback
+          ansible.builtin.debug:
+            msg: "ROLLBACK {{ target_env }}: przywracam {{ previous_image or 'brak poprzedniej wersji' }}"
+
+        - name: Przywroc poprzednia wersje
+          community.docker.docker_compose_v2:
+            project_src: "{{ compose_file | dirname }}"
+            files:
+              - "{{ compose_file | basename }}"
+            project_name: "{{ project_name }}"
+            state: present
+            pull: missing
+          environment:
+            APP_IMAGE: "{{ previous_image }}"
+            APP_VERSION: "{{ previous_version }}"
+            APP_ENV: "{{ target_env }}"
+            APP_PORT: "{{ environments[target_env].port }}"
+            SIMULATE_FAILURE: "false"
+          when: previous_image | length > 0
+
+        - name: Health check po rollbacku
+          ansible.builtin.uri:
+            url: "{{ health_url }}"
+            status_code: 200
+          register: health_rollback
+          until: health_rollback.status == 200
+          retries: "{{ health_retries }}"
+          delay: "{{ health_delay }}"
+          when: previous_image | length > 0
+
+        - name: Zakoncz bledem
+          ansible.builtin.fail:
+            msg: >-
+              Wdrozenie {{ image }} na {{ target_env }} nie powiodlo sie.
+              {{ 'Przywrocono ' ~ previous_image if previous_image else 'Brak poprzedniej wersji do przywrocenia.' }}

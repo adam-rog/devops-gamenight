@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.db
+app/coverage.xml
+app/test-results.xml
+.scannerwork/
+.env

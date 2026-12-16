@@ -1,0 +1,99 @@
+# Platforma CI/CD dla GameNight. Start:  docker compose up -d --build
+# SonarQube (opcjonalnie, ok. 3 GB RAM):   docker compose --profile sonar up -d --build
+#
+#   Jenkins        http://localhost:8081   (admin / admin)
+#   Mailpit        http://localhost:8025   (skrzynka z mailami z pipeline'u)
+#   Rejestr obrazow http://localhost:5050/v2/_catalog
+#   SonarQube      http://localhost:9000   (admin / GameNight-Admin-2026, tylko z profilem sonar)
+#
+# Aplikacja po wdrozeniu: dev http://localhost:5001, staging :5002, prod :5003
+name: gamenight-platform
+
+services:
+  jenkins:
+    build: ./jenkins
+    container_name: gamenight-jenkins
+    user: root
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    environment:
+      GIT_REPO_URL: ${GIT_REPO_URL:-https://github.com/adam-rog/devops-gamenight.git}
+      GIT_BRANCH: ${GIT_BRANCH:-*/main}
+      JENKINS_ADMIN_ID: ${JENKINS_ADMIN_ID:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-admin}
+      JENKINS_URL: http://localhost:8081/
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      MAIL_TO: ${MAIL_TO:-zespol@gamenight.local}
+      REGISTRY: localhost:5050
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - sonar_shared:/run/sonar:ro
+    networks:
+      - ci
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: gamenight-mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+    networks:
+      - ci
+
+  registry:
+    image: registry:2
+    container_name: gamenight-registry
+    restart: unless-stopped
+    ports:
+      - "5050:5000"
+    volumes:
+      - registry_data:/var/lib/registry
+    networks:
+      - ci
+
+  sonarqube:
+    image: sonarqube:community
+    container_name: gamenight-sonarqube
+    profiles: ["sonar"]
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      # Docker Desktop ma zbyt niski vm.max_map_count dla Elasticsearch - wylaczamy mmap
+      SONAR_SEARCH_JAVAADDITIONALOPTS: "-Dnode.store.allow_mmap=false"
+    volumes:
+      - sonar_data:/opt/sonarqube/data
+      - sonar_extensions:/opt/sonarqube/extensions
+    networks:
+      - ci
+
+  sonar-init:
+    image: curlimages/curl:latest
+    container_name: gamenight-sonar-init
+    profiles: ["sonar"]
+    depends_on:
+      - sonarqube
+    user: root
+    environment:
+      SONAR_URL: http://sonarqube:9000
+      SONAR_ADMIN_PASSWORD: ${SONAR_ADMIN_PASSWORD:-GameNight-Admin-2026}
+    volumes:
+      - sonar_shared:/shared
+      - ./sonar/init.sh:/init.sh:ro
+    entrypoint: ["sh", "/init.sh"]
+    networks:
+      - ci
+
+networks:
+  ci:
+    name: gamenight-ci
+
+volumes:
+  jenkins_home:
+  registry_data:
+  sonar_data:
+  sonar_extensions:
+  sonar_shared:

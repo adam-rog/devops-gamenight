@@ -1,0 +1,12 @@
+# Opis srodowisk jako kod: kazde srodowisko to osobny projekt compose na wlasnym porcie.
+environments:
+  dev:
+    port: 5001
+  staging:
+    port: 5002
+  prod:
+    port: 5003
+
+compose_file: "{{ playbook_dir }}/../deploy/docker-compose.app.yml"
+health_retries: 20
+health_delay: 3

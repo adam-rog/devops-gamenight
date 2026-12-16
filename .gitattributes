@@ -1,0 +1,4 @@
+# Skrypty i pliki konfiguracyjne zawsze z koncami linii LF (dzialaja w kontenerach Linux takze po klonowaniu na Windows)
+* text=auto eol=lf
+*.png binary
+*.jpg binary

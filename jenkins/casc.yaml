@@ -1,0 +1,40 @@
+jenkins:
+  systemMessage: "GameNight CI/CD - Jenkins skonfigurowany kodem (JCasC)"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_ID:-admin}"
+          password: "${JENKINS_ADMIN_PASSWORD:-admin}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "${JENKINS_URL:-http://localhost:8081/}"
+    adminAddress: "jenkins@gamenight.local"
+  mailer:
+    smtpHost: "${SMTP_HOST:-mailpit}"
+    smtpPort: "${SMTP_PORT:-1025}"
+    useSsl: false
+    charset: "UTF-8"
+
+jobs:
+  - script: >
+      pipelineJob('GameNight') {
+        description('Pipeline GameNight: lint, testy, obraz Docker, wdrozenie dev / staging / prod przez Ansible.')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('${GIT_REPO_URL:-https://github.com/adam-rog/devops-gamenight.git}') }
+                branch('${GIT_BRANCH:-*/main}')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(false)
+          }
+        }
+      }
