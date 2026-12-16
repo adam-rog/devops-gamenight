@@ -42,7 +42,8 @@
     <li>
       <strong>{{ game.name }}</strong>
       <span>
-        <span class="votes">{{ game.votes }} głosów</span>
+        {% set v = game.votes %}
+        <span class="votes">{{ v }} {% if v == 1 %}głos{% elif v % 10 in [2, 3, 4] and v % 100 not in [12, 13, 14] %}głosy{% else %}głosów{% endif %}</span>
         <form method="post" action="{{ url_for('vote', game_id=game.id) }}" style="display:inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" aria-label="Zagłosuj na {{ game.name }}">+1</button>
