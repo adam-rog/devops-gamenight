@@ -24,6 +24,7 @@ services:
       APP_ENV: ${APP_ENV:-dev}
       APP_VERSION: ${APP_VERSION:-dev}
       SIMULATE_FAILURE: ${SIMULATE_FAILURE:-false}
+      SECRET_KEY: ${SECRET_KEY:-gamenight-${APP_ENV:-dev}-change-me}
     ports:
       - "${APP_PORT:-5001}:5000"
     depends_on:

@@ -1,14 +1,18 @@
 """GameNight - planer wieczorow z grami (Flask + PostgreSQL)."""
 
 import os
+import secrets
 import time
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
+from flask_wtf.csrf import CSRFProtect
 from sqlalchemy import text
 
 from .models import Game, db
 
 __all__ = ["create_app"]
+
+csrf = CSRFProtect()
 
 
 def _init_db(app, retries=10, delay=2):
@@ -29,6 +33,8 @@ def create_app(config=None):
     app.config.update(
         SQLALCHEMY_DATABASE_URI=os.environ.get("DATABASE_URL", "sqlite:///gamenight.db"),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        # Wspolny klucz dla wszystkich workerow gunicorna ustawiany w deploy/docker-compose.app.yml
+        SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
         APP_ENV=os.environ.get("APP_ENV", "local"),
         APP_VERSION=os.environ.get("APP_VERSION", "dev"),
         SIMULATE_FAILURE=os.environ.get("SIMULATE_FAILURE", "false").lower() == "true",
@@ -37,6 +43,7 @@ def create_app(config=None):
         app.config.update(config)
 
     db.init_app(app)
+    csrf.init_app(app)
     _init_db(app)
 
     @app.get("/")

@@ -3,9 +3,16 @@ import pytest
 from gamenight import create_app
 
 
+TEST_CONFIG = {
+    "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
+    "APP_ENV": "test",
+    "WTF_CSRF_ENABLED": False,
+}
+
+
 @pytest.fixture
 def app():
-    return create_app({"SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:", "APP_ENV": "test"})
+    return create_app(TEST_CONFIG)
 
 
 @pytest.fixture
@@ -23,7 +30,7 @@ def test_health_reports_database(client):
 
 
 def test_health_fails_when_failure_simulated():
-    app = create_app({"SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:", "SIMULATE_FAILURE": True})
+    app = create_app({**TEST_CONFIG, "SIMULATE_FAILURE": True})
     response = app.test_client().get("/health")
     assert response.status_code == 500
     assert response.get_json()["status"] == "error"
@@ -60,3 +67,14 @@ def test_empty_name_is_rejected(client):
 
 def test_vote_for_missing_game_returns_404(client):
     assert client.post("/games/999/vote").status_code == 404
+
+
+def test_form_without_csrf_token_is_rejected():
+    app = create_app({**TEST_CONFIG, "WTF_CSRF_ENABLED": True})
+    response = app.test_client().post("/games", data={"name": "Dota 2"})
+    assert response.status_code == 400
+
+
+def test_index_form_contains_csrf_token():
+    app = create_app({**TEST_CONFIG, "WTF_CSRF_ENABLED": True})
+    assert 'name="csrf_token"' in app.test_client().get("/").get_data(as_text=True)

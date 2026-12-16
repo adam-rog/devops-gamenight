@@ -20,6 +20,7 @@
     ul { list-style: none; padding: 0; margin: 0; }
     li { display: flex; align-items: center; justify-content: space-between; background: var(--card); padding: 12px 16px; border-radius: 10px; margin-bottom: 8px; }
     .votes { color: var(--muted); margin-right: 12px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -29,7 +30,9 @@
     <span class="badge">{{ env }}</span> v{{ version }}</div>
 
   <form class="add" method="post" action="{{ url_for('add_game') }}">
-    <input type="text" name="name" placeholder="Nazwa gry, np. Counter-Strike 2" maxlength="100" required>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="game-name" class="sr-only">Nazwa gry</label>
+    <input type="text" id="game-name" name="name" placeholder="Nazwa gry, np. Counter-Strike 2" maxlength="100" required>
     <button type="submit">Dodaj</button>
   </form>
 
@@ -41,7 +44,8 @@
       <span>
         <span class="votes">{{ game.votes }} głosów</span>
         <form method="post" action="{{ url_for('vote', game_id=game.id) }}" style="display:inline">
-          <button type="submit">+1</button>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" aria-label="Zagłosuj na {{ game.name }}">+1</button>
         </form>
       </span>
     </li>
