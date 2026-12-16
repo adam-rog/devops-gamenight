@@ -97,7 +97,7 @@ pipeline {
                       exit 1
                     fi
                     # Poprawka sciezek w raporcie pokrycia (wzgledem katalogu repozytorium)
-                    sed -i 's#<source>.*</source>#<source>app</source>#' app/coverage.xml
+                    sed -i 's#<source>.*</source>#<source>app/gamenight</source>#' app/coverage.xml
                     docker run --rm -u root --network gamenight-ci \
                       --volumes-from gamenight-jenkins -w "$WORKSPACE" \
                       sonarsource/sonar-scanner-cli \
