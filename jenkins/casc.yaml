@@ -25,6 +25,11 @@ jobs:
   - script: >
       pipelineJob('GameNight') {
         description('Pipeline GameNight: lint, testy, obraz Docker, wdrozenie dev / staging / prod przez Ansible.')
+        parameters {
+          booleanParam('RUN_SONAR', false, 'Analiza statyczna w SonarQube (wymaga: docker compose --profile sonar up -d)')
+          booleanParam('DEPLOY_PROD', false, 'Po staging wdroz na prod (wymaga recznego zatwierdzenia)')
+          choiceParam('SIMULATE_FAILURE', ['brak', 'dev', 'staging', 'prod'], 'Demo rollbacku: wdroz na wybrane srodowisko wersje, ktora nie przejdzie health checku')
+        }
         definition {
           cpsScm {
             scm {
